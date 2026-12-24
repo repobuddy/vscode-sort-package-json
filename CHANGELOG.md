@@ -1,4 +1,6 @@
-## [1.6.2](https://github.com/unional/vscode-sort-package-json/compare/v1.6.1...v1.6.2) (2026-05-17)
+# vscode-sort-package-json
+
+## 1.6.2 ([compare](https://github.com/unional/vscode-sort-package-json/compare/v1.6.1...v1.6.2)) (2026-05-17)
 
 
 ### Bug Fixes
