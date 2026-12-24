@@ -1,5 +1,16 @@
 # vscode-sort-package-json
 
+## 1.7.0
+
+### Minor Changes
+
+- 46d5bf6: Update the bundled `sort-package-json` from 3 to 4. It now also sorts the `typescript` field and the keys of `allowScripts`. A workspace that depends on `sort-package-json` still uses its own copy.
+- 49cec07: Require VS Code 1.101 or newer. Sorting needs Node 22, which older VS Code versions do not ship.
+
+### Patch Changes
+
+- 46d5bf6: Point the homepage, issue, and repository links at `repobuddy/vscode-sort-package-json`, and leave the repository's workflow and agent folders out of the package.
+
 ## 1.6.2 ([compare](https://github.com/unional/vscode-sort-package-json/compare/v1.6.1...v1.6.2)) (2026-05-17)
 
 
