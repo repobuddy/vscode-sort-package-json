@@ -1,7 +1,8 @@
 {
 	"name": "vscode-sort-package-json",
 	"displayName": "Sort package.json",
-	"version": "0.0.0-development",
+	"version": "1.6.2",
+	"private": true,
 	"description": "Sort package.json",
 	"categories": [
 		"Other"
@@ -21,16 +22,19 @@
 	"scripts": {
 		"build": "tsc -p ./",
 		"build:watch": "tsc -p ./ --watch",
+		"cs": "changeset",
 		"esbuild": "pnpm esbuild-base --sourcemap",
 		"esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=out/main.js --external:vscode --format=cjs --platform=node",
 		"esbuild-watch": "pnpm esbuild-base --sourcemap --watch",
 		"lint": "eslint src",
 		"package": "pnpm vsce package --no-dependencies",
 		"publish": "pnpm vsce publish --no-dependencies",
+		"release": "changeset publish",
 		"pretest": "pnpm lint && pnpm build",
 		"test": "vitest run",
 		"test:old": "node ./out/test/runTest.js",
 		"verify": "pnpm lint && pnpm build && pnpm test",
+		"version": "changeset version",
 		"vscode:prepublish": "pnpm esbuild-base --minify",
 		"watch": "vitest"
 	},
@@ -58,9 +62,7 @@
 		"sort-package-json": "^4.0.0"
 	},
 	"devDependencies": {
-		"@semantic-release/changelog": "^8.0.0",
-		"@semantic-release/git": "^12.0.0",
-		"@semantic-release/github": "^13.0.0",
+		"@changesets/cli": "^3.2.0",
 		"@types/glob": "^9.0.0",
 		"@types/mocha": "^10.0.1",
 		"@types/node": "24.x",
@@ -68,12 +70,12 @@
 		"@typescript-eslint/eslint-plugin": "^8.0.0",
 		"@typescript-eslint/parser": "^8.0.0",
 		"@vscode/test-electron": "^4.0.0",
-		"@vscode/vsce": "^4.0.0",
+		"@vscode/vsce": "4.1.1",
 		"esbuild": "^0.28.1",
 		"eslint": "^10.0.0",
 		"glob": "^15.0.0",
 		"mocha": "^12.0.0",
-		"semantic-release-vsce": "^6.0.10",
+		"ovsx": "1.5.0",
 		"typescript": "^5.8.3",
 		"vitest": "^5.0.0"
 	},

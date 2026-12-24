@@ -1,0 +1,117 @@
+name: publish-vscode
+run-name: publish-vscode ${{ inputs.tag }}
+
+# Publishes one released version to the VS Code Marketplace and Open VSX. `release` starts it after it
+# makes a tag, and it can be started by hand for any tag. Nothing reaches a registry until the environment is approved.
+# Both registries trust this file by its name and the environment below, through OIDC, so no token is stored.
+# The owner's one-time setup is in .github/contributing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, such as v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: publish-vscode-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  # Builds the one .vsix both registries receive, with no right to ask for an identity token.
+  # `source` is the tagged code; `tools` supplies the packaging tool, so tags older than it can be published too.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the tag name
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a release tag"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: tools/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+        working-directory: tools
+      - run: pnpm install --frozen-lockfile
+        working-directory: source
+      # A tag from before changesets holds a placeholder version, so only those are given one.
+      - name: Package
+        run: |
+          version=()
+          [[ "$(jq -r .version package.json)" == "${TAG#v}" ]] || version=("${TAG#v}")
+          ../tools/node_modules/.bin/vsce package "${version[@]}" --no-git-tag-version --out ../extension.vsix
+        working-directory: source
+      - name: Check the version in the .vsix
+        run: |
+          version=$(unzip -p extension.vsix extension/package.json | jq -r .version)
+          [[ "v$version" == "$TAG" ]] || { echo "::error::the .vsix holds $version, not $TAG"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: extension.vsix
+          if-no-files-found: error
+
+  # The two publish jobs need only `build`, so one that fails leaves the other to run. `--skip-duplicate` lets a re-run
+  # pass over a registry that already holds the version. No install script runs where a token can be asked for, and each
+  # tool is run directly, since `pnpm exec` may install again.
+  marketplace:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: publish-vscode
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - run: ./node_modules/.bin/vsce publish --oidc --packagePath extension.vsix --skip-duplicate
+
+  open-vsx:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: publish-vscode
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - run: ./node_modules/.bin/ovsx publish extension.vsix --trusted-publishing --skip-duplicate

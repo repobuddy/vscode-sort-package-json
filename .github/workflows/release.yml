@@ -1,80 +1,57 @@
 name: release
+# Changesets owns the version, changelog, tag and GitHub release. A push to main opens or updates the "Version
+# Packages" pull request; merging that one releases. Nothing here publishes to a registry: publish-vscode.yml does.
 on:
-  # workflow_dispatch:
-  #   inputs:
-  #     releaseType:
-  #       description: "Release Type"
-  #       required: true
-  #       type: choice
-  #       default: "patch"
-  #       options:
-  #         - patch
-  #         - minor
-  #         - major
-  #     releaseChannel:
-  #       description: "Release Channel"
-  #       required: true
-  #       type: choice
-  #       default: stable
-  #       options:
-  #         - stable
-  #         - edge
-  #     publishMarketplace:
-  #       description: "Publish on Visual Studio Marketplace?"
-  #       required: true
-  #       type: choice
-  #       default: "yes"
-  #       options:
-  #         - "yes"
-  #         - "no"
-  #     publishOpenVSX:
-  #       description: "Publish on Open VSX Registry?"
-  #       required: true
-  #       type: choice
-  #       default: "yes"
-  #       options:
-  #         - "yes"
-  #         - "no"
   push:
     branches: [main]
-  release:
-    types:
-    - created
+  workflow_dispatch:
 jobs:
   code:
     uses: repobuddy/.github/.github/workflows/pnpm-verify.yml@v2
     with:
       os: '["ubuntu-latest"]'
       node-version: '[24]'
+      # Codecov is not wired up for this extension. Leave Playwright on: the extension
+      # tests launch VS Code, which needs the Linux virtual display that v2 starts only
+      # when skip-playwright is false. There is no Playwright here, so no browsers install.
+      skip-codecov: true
 
+  # The extension is private, so `changeset publish` only tags and nothing goes to npm.
   release:
-    runs-on: ubuntu-latest
     needs: code
     permissions:
-      contents: write # to be able to publish a GitHub release
-      issues: write # to be able to comment on released issues
-      pull-requests: write # to be able to comment on released pull requests
+      contents: write # to push the version branch and tag
+      pull-requests: write # to open the "Version Packages" pull request
+      actions: write # to approve that pull request's checks
+      id-token: write # the shared workflow asks for it, for npm
+    # The `-oidc` variant runs on GITHUB_TOKEN. `secrets: inherit` passes no secret to a workflow in another organization.
+    uses: repobuddy/.github/.github/workflows/pnpm-release-changeset-oidc.yml@v2
+    with:
+      skip-playwright: true
+
+  # publish-vscode.yml is dispatched rather than called, because the registries trust the workflow that was triggered.
+  # A dispatch is one of the two events GITHUB_TOKEN may start a run with.
+  after-release:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to attach the .vsix to the GitHub release
+      actions: write # to start publish-vscode.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-    - uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
-        token: ${{ secrets.CI_GITHUB_TOKEN }}
-    - uses: pnpm/action-setup@v6
-    - name: Install Node.js
-      uses: actions/setup-node@v7
-      with:
-        node-version: 24
-        cache: pnpm
-    - run: pnpm install
-    - run: pnpm add -g ovsx
-    - run: pnpm esbuild-base --minify
-    - name: Publish
-      # if: success() && startsWith(github.ref, 'refs/tags/')
-      run: pnpx semantic-release
-      env:
-        GITHUB_TOKEN: ${{ secrets.CI_GITHUB_TOKEN }}
-        VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        OVSX_PAT: ${{ secrets.OPEN_VSX_TOKEN }}
-  # docgen:
-  #     uses: repobuddy/.github/.github/workflows/pnpm-docs.yml@v2
-  #     needs: release
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - name: Attach the .vsix to the release and start publishing
+        run: |
+          version=$(jq -r .version package.json)
+          pnpm exec vsce package --out "vscode-sort-package-json-$version.vsix"
+          gh release upload "v$version" "vscode-sort-package-json-$version.vsix" --clobber
+          gh workflow run publish-vscode.yml --ref main -f tag="v$version"
