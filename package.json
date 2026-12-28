@@ -1,7 +1,7 @@
 {
 	"name": "vscode-sort-package-json",
 	"displayName": "Sort package.json",
-	"version": "1.6.2",
+	"version": "1.7.0",
 	"private": true,
 	"description": "Sort package.json",
 	"categories": [
